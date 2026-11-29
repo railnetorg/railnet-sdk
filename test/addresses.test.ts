@@ -9,6 +9,9 @@ import { morphoBlueVehicleFactoryAbi } from '../src/abi/morphoBlueVehicleFactory
 import { multiVehicleFactoryAbi } from '../src/abi/multiVehicleFactory.js'
 import { getInitialDepositAmount } from '../src/actions/assetRegistry/getInitialDepositAmount.js'
 import { predictConduitDeployment } from '../src/actions/conduit/predictConduitDeployment.js'
+import { predictMultiVehicleDeployment } from '../src/actions/multiVehicle/spawnMultiVehicle.js'
+import { getMorphoBlueSingleton } from '../src/actions/vehicle/getMorphoBlueSingleton.js'
+import { predictAaveV3VehicleDeployment } from '../src/actions/vehicle/spawnAaveV3Vehicle.js'
 import type { ChainAddresses } from '../src/contracts/addresses.js'
 import { addresses as productionAddresses } from '../src/contracts/addresses.js'
 import { getRailnetError } from '../src/errors.js'
@@ -183,6 +186,52 @@ for (const { label, chain, rpcUrl, book, usdcAuthorized } of books) {
         book.modulesManagerFactory,
       ]
       expect(vehicleWiring.flat()).toEqual([...expected, ...expected, ...expected, ...expected])
+    })
+
+    // Every vehicle factory answers the wiring reads above with the same values, so only a call
+    // that a single factory type serves tells a swapped pair of keys apart.
+    it('ships each vehicle factory under its own key', async () => {
+      const [multiVehicle, aaveV3Vehicle, morpho] = await Promise.all([
+        predictMultiVehicleDeployment(client, {
+          factory: book.multiVehicleFactory,
+          asset: book.usdc,
+          name: 'probe',
+          symbol: 'PRB',
+          accessControl: zeroAddress,
+          queryRegistry: book.queryRegistry,
+          salts: {
+            multiVehicle: zeroHash,
+            queryRedeemQueue: zeroHash,
+            queueStrategyEngine: zeroHash,
+            sectorAccountingEngine: zeroHash,
+            subQueryEngine: zeroHash,
+            vehicleManager: zeroHash,
+            initialDepositQuery: zeroHash,
+          },
+        }),
+        predictAaveV3VehicleDeployment(client, {
+          factory: book.aaveV3VehicleFactory,
+          asset: book.usdc,
+          poolAddressesProvider: book.aavePoolAddressesProvider,
+          accessControl: book.adminEac,
+          queryRegistry: book.queryRegistry,
+          initialExpectedSupply: 1n,
+          querySalt: zeroHash,
+          deploymentSalt: zeroHash,
+        }),
+        getMorphoBlueSingleton(client, { factory: book.morphoBlueVehicleFactory }),
+      ])
+
+      expect(multiVehicle.multiVehicle).not.toBe(zeroAddress)
+      expect(aaveV3Vehicle).not.toBe(zeroAddress)
+      expect(morpho).not.toBe(zeroAddress)
+      const vehicleFactories = [
+        book.multiVehicleFactory,
+        book.aaveV3VehicleFactory,
+        book.erc4626VehicleFactory,
+        book.morphoBlueVehicleFactory,
+      ]
+      expect(new Set(vehicleFactories).size).toBe(4)
     })
 
     // Dormant until a superseded generation is deprecated on chain.
