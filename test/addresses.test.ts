@@ -24,6 +24,8 @@ type Book = {
   book: ChainAddresses
   /** Whether the AssetRegistry has USDC registered, so a spawn against it is possible at all. */
   usdcAuthorized: boolean
+  /** Beacon of the standard ERC4626 vehicle; the max-functions-ignored factory deployed next to it uses another. */
+  erc4626Beacon: Address
 }
 
 const books: Book[] = [
@@ -33,6 +35,7 @@ const books: Book[] = [
     rpcUrl: process.env.BASE_RPC_URL,
     book: stagingAddresses[8453],
     usdcAuthorized: true,
+    erc4626Beacon: '0x8273D7e6c50fE7aCf3C2Ea0224c8220e988e4e10',
   },
   {
     label: 'production on Ethereum',
@@ -40,6 +43,7 @@ const books: Book[] = [
     rpcUrl: process.env.MAINNET_RPC_URL,
     book: productionAddresses[1],
     usdcAuthorized: true,
+    erc4626Beacon: '0x8EceFb02AFAb3e41352f133A38B5634d8779C25d',
   },
   {
     label: 'production on Base',
@@ -47,10 +51,11 @@ const books: Book[] = [
     rpcUrl: process.env.BASE_RPC_URL,
     book: productionAddresses[8453],
     usdcAuthorized: true,
+    erc4626Beacon: '0xb2d0522dc3BC002efAd095F5eDb25C144BE98fC9',
   },
 ]
 
-for (const { label, chain, rpcUrl, book, usdcAuthorized } of books) {
+for (const { label, chain, rpcUrl, book, usdcAuthorized, erc4626Beacon } of books) {
   describe(`shipped addresses — ${label}`, () => {
     const client = createPublicClient({ chain, transport: http(rpcUrl) })
 
@@ -191,7 +196,7 @@ for (const { label, chain, rpcUrl, book, usdcAuthorized } of books) {
     // Every vehicle factory answers the wiring reads above with the same values, so only a call
     // that a single factory type serves tells a swapped pair of keys apart.
     it('ships each vehicle factory under its own key', async () => {
-      const [multiVehicle, aaveV3Vehicle, morpho] = await Promise.all([
+      const [multiVehicle, aaveV3Vehicle, morpho, erc4626VehicleBeacon] = await Promise.all([
         predictMultiVehicleDeployment(client, {
           factory: book.multiVehicleFactory,
           asset: book.usdc,
@@ -220,11 +225,17 @@ for (const { label, chain, rpcUrl, book, usdcAuthorized } of books) {
           deploymentSalt: zeroHash,
         }),
         getMorphoBlueSingleton(client, { factory: book.morphoBlueVehicleFactory }),
+        readContract(client, {
+          address: book.erc4626VehicleFactory,
+          abi: erc4626VehicleFactoryAbi,
+          functionName: 'BEACON',
+        }),
       ])
 
       expect(multiVehicle.multiVehicle).not.toBe(zeroAddress)
       expect(aaveV3Vehicle).not.toBe(zeroAddress)
       expect(morpho).not.toBe(zeroAddress)
+      expect(erc4626VehicleBeacon).toBe(erc4626Beacon)
       const vehicleFactories = [
         book.multiVehicleFactory,
         book.aaveV3VehicleFactory,
