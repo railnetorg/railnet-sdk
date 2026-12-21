@@ -41,8 +41,10 @@ jobs:
         run: bun run test --bail=1
         env:
           CI: true
-          BASE_RPC_URL: ${{ secrets.BASE_RPC_URL }}
-          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+          # Secrets arrive only from main.yml. Pull-request runs get none and use the public
+          # endpoints from CONTRIBUTING.md.
+          BASE_RPC_URL: ${{ secrets.BASE_RPC_URL || 'https://base-rpc.publicnode.com' }}
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
 
   audit:
     name: Audit
